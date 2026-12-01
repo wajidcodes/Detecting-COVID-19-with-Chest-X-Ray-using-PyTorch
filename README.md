@@ -205,7 +205,7 @@ Note on model weights: the trained weights (`backend/resnet18_covid_best.pth`) a
    data_dir = '/kaggle/input/covid19-radiography-database/COVID-19_Radiography_Dataset'
    ```
 6. **Run All** — takes approximately **~1 hour** on T4x2
-7. Download `resnet18_covid_best.pth` → replace the bundled `backend/resnet18_covid_best.pth` with it (the backend loads that file first)
+7. Download `resnet18_covid_best.pth` → replace the bundled `backend/resnet18_covid_best.pth` with it (the backend loads that file when no retrained checkpoint exists in `models/`)
 
 ### Retraining locally
 
@@ -222,7 +222,7 @@ data/
 
 The dataset itself is **not** in the repo — download the COVID-19 Radiography Database (v2) from Kaggle and lay it out as above, then install the training dependencies with `pip install -r requirements.txt` (the Quick start installs only the backend ones) and run the script with `python train.py`.
 
-`splits.csv` is not created by `train.py` — make it yourself, one row per image with columns `image_path`, `class_id`, `split` (`train` / `val` / `test`). If the file is missing, `train.py` falls back to reading the class folders directly and treats all images as the requested split.
+`splits.csv` is not created by `train.py` — make it yourself, one row per image with columns `image_path`, `class_id`, `split` (`train` / `val` / `test`). If the file is missing, `train.py` falls back to reading the class folders directly and treats all images as the requested split. Retraining saves the best checkpoint to `models/resnet18_covid.pth`, and the backend loads that file first, so the next `./start.sh` run serves the new weights. The shipped `backend/resnet18_covid_best.pth` remains the fallback when no retrained checkpoint exists.
 
 ---
 
