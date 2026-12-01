@@ -45,8 +45,8 @@ if SAMPLES.exists():
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 WEIGHT_CANDIDATES = [
-    ROOT / "backend" / "resnet18_covid_best.pth",
     ROOT / "models" / "resnet18_covid.pth",
+    ROOT / "backend" / "resnet18_covid_best.pth",
 ]
 
 TRANSFORM = transforms.Compose(
