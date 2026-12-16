@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PulmoScan AI — Batch Check</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #0b1220;
+  color: #e2e8f0;
+  min-height: 100vh;
+  padding: 2rem 1rem;
+}
+main { max-width: 960px; margin: 0 auto; }
+h1 { font-size: 2rem; margin-bottom: 0.5rem; }
+h1 span { color: #38bdf8; }
+h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+.intro { color: #94a3b8; margin-bottom: 1rem; }
+.disclaimer {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-left: 4px solid #f59e0b;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+}
+section { margin-bottom: 1.5rem; }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+button {
+  background: #0284c7;
+  color: #ffffff;
+  border: none;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #0369a1; }
+button:disabled { opacity: 0.6; cursor: wait; }
+button.secondary { background: #334155; }
+.selected-count, .message { color: #94a3b8; font-size: 0.9rem; }
+.message { min-height: 1.25rem; margin-top: 0.75rem; }
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.75rem;
+}
+.summary-card {
+  background: #111c30;
+  border: 1px solid #1e293b;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.summary-card .label { color: #94a3b8; font-size: 0.8rem; margin-bottom: 0.25rem; }
+.summary-card .count { font-size: 1.4rem; font-weight: 600; }
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid #1e293b;
+  border-radius: 0.5rem;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #111c30;
+  font-size: 0.95rem;
+}
+th, td {
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid #1e293b;
+  white-space: nowrap;
+}
+th {
+  color: #94a3b8;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+td.file { white-space: normal; word-break: break-all; }
+tr.error-row td { color: #fca5a5; }
+tr.empty-row td { color: #94a3b8; text-align: center; }
+footer { color: #64748b; font-size: 0.85rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PulmoScan <span>AI</span> — Batch Check</h1>
+  <p class="intro">Select several chest X-ray images and see one result
+    row per file, with a summary of how many fell into each class.</p>
+  <p class="disclaimer" id="disclaimer">This is an educational project,
+    not a medical diagnostic tool. Learning project only — not for
+    medical diagnosis.</p>
+  <section aria-label="Upload">
+    <div class="controls">
+      <label for="batch-files">Chest X-ray images</label>
+      <input id="batch-files" type="file" accept="image/*" multiple />
+      <button id="check-button" type="button">Check images</button>
+      <button id="clear-button" type="button" class="secondary">Clear</button>
+      <span class="selected-count" id="selected-count"></span>
+    </div>
+    <p class="message" id="message" aria-live="polite"></p>
+  </section>
+  <section aria-label="Summary">
+    <h2>Summary</h2>
+    <div class="summary-grid" id="summary-grid"></div>
+  </section>
+  <section aria-label="Results">
+    <h2>Results</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">File</th>
+            <th scope="col">Prediction</th>
+            <th scope="col">Confidence</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody id="results-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer>Standalone view — not yet linked from the main page.</footer>
+</main>
+<script>
+"use strict";
+// Class names exactly as CLASSES in backend/batch_check.py.
+var BATCH_CLASSES = ["COVID", "Lung_Opacity", "Normal", "Viral Pneumonia"];
+var fileInput = document.getElementById("batch-files");
+var checkButton = document.getElementById("check-button");
+var clearButton = document.getElementById("clear-button");
+var selectedCount = document.getElementById("selected-count");
+var message = document.getElementById("message");
+var summaryGrid = document.getElementById("summary-grid");
+var resultsBody = document.getElementById("results-body");
+var disclaimer = document.getElementById("disclaimer");
+function setMessage(text) { message.textContent = text; }
+function addCell(row, text, className) {
+  var cell = document.createElement("td");
+  if (className) { cell.className = className; }
+  // textContent keeps file names and server text from being
+  // interpreted as HTML.
+  cell.textContent = text;
+  row.appendChild(cell);
+  return cell;
+}
+function formatConfidence(value) {
+  // backend/batch_check.py already reports confidence as a
+  // percentage, so it is shown as-is rather than multiplied.
+  if (typeof value !== "number" || !isFinite(value)) { return "—"; }
+  return value.toFixed(2) + "%";
+}
+function renderSummary(summary) {
+  var byClass = (summary && summary.by_predicted_class) || {};
+  var cards = BATCH_CLASSES.map(function (className) {
+    return { label: className, count: byClass[className] || 0 };
+  });
+  cards.push({ label: "Total", count: (summary && summary.total) || 0 });
+  cards.push({ label: "Errors", count: (summary && summary.error) || 0 });
+  summaryGrid.textContent = "";
+  cards.forEach(function (card) {
+    var box = document.createElement("div");
+    box.className = "summary-card";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = card.label;
+    var count = document.createElement("div");
+    count.className = "count";
+    count.textContent = String(card.count);
+    box.appendChild(label);
+    box.appendChild(count);
+    summaryGrid.appendChild(box);
+  });
+}
+// Renders the shape returned by batch_results_to_dicts() in
+// backend/batch_check.py:
+//   { results: [{ filename, predicted_class, confidence,
+//                 probabilities, status, error }],
+//     summary: { total, ok, error, by_predicted_class },
+//     disclaimer: "..." }
+function renderBatchResults(data) {
+  var results = data && Array.isArray(data.results) ? data.results : [];
+  var summary = data && data.summary ? data.summary : null;
+  if (data && typeof data.disclaimer === "string" && data.disclaimer) {
+    disclaimer.textContent = data.disclaimer;
+  }
+  resultsBody.textContent = "";
+  if (results.length === 0) {
+    var emptyRow = document.createElement("tr");
+    emptyRow.className = "empty-row";
+    addCell(emptyRow, "No results yet.").colSpan = 5;
+    resultsBody.appendChild(emptyRow);
+  }
+  results.forEach(function (result, index) {
+    var isError = !result || result.status === "error";
+    var row = document.createElement("tr");
+    if (isError) { row.className = "error-row"; }
+    addCell(row, String(index + 1));
+    addCell(row, (result && result.filename) || "—", "file");
+    addCell(row, isError ? "—" : result.predicted_class || "—");
+    addCell(row, isError ? "—" : formatConfidence(result.confidence));
+    addCell(row, isError ? (result && result.error) || "error"
+                         : result.status || "ok");
+    resultsBody.appendChild(row);
+  });
+  renderSummary(summary);
+}
+function renderPendingRows(files) {
+  resultsBody.textContent = "";
+  files.forEach(function (file, index) {
+    var row = document.createElement("tr");
+    addCell(row, String(index + 1));
+    addCell(row, file.name, "file");
+    addCell(row, "—");
+    addCell(row, "—");
+    addCell(row, "Pending");
+    resultsBody.appendChild(row);
+  });
+  renderSummary(null);
+}
+function updateSelectedCount() {
+  var count = fileInput.files ? fileInput.files.length : 0;
+  selectedCount.textContent = count === 0 ? ""
+    : count + (count === 1 ? " file" : " files") + " selected";
+}
+function checkImages() {
+  var files = fileInput.files
+    ? Array.prototype.slice.call(fileInput.files) : [];
+  if (files.length === 0) {
+    setMessage("Select at least one image first.");
+    return;
+  }
+  var formData = new FormData();
+  files.forEach(function (file) { formData.append("files", file); });
+  checkButton.disabled = true;
+  setMessage("Checking images...");
+  fetch("/predict/batch", { method: "POST", body: formData })
+    .then(function (response) {
+      if (!response.ok) {
+        throw new Error("Request failed with status " + response.status);
+      }
+      return response.json();
+    })
+    .then(function (data) {
+      renderBatchResults(data);
+      setMessage("");
+    })
+    .catch(function () {
+      // The endpoint is wired up in a later step. Show the
+      // selected files as pending instead of inventing results.
+      setMessage("Batch endpoint is not available yet. " +
+        "This view is ready for the wiring step.");
+      renderPendingRows(files);
+    })
+    .then(function () { checkButton.disabled = false; });
+}
+function clearAll() {
+  fileInput.value = "";
+  updateSelectedCount();
+  setMessage("");
+  renderBatchResults(null);
+}
+fileInput.addEventListener("change", updateSelectedCount);
+checkButton.addEventListener("click", checkImages);
+clearButton.addEventListener("click", clearAll);
+renderBatchResults(null);
+</script>
+</body>
+</html>
