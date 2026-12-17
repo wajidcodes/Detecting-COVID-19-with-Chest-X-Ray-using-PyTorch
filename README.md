@@ -226,6 +226,16 @@ The dataset itself is **not** in the repo — download the COVID-19 Radiography 
 
 ---
 
+## Batch check
+
+To classify many X-rays at once, open the **Batch check** page (`frontend/batch.html`, linked from the main page header when the app is running) and select multiple image files. The page sends them in one `POST /predict/batch` request, with every file under the `files` form field, and the backend runs each file through the same loaded model used by the single-image `POST /predict` endpoint.
+
+The response contains a `results` list — one row per file with `filename`, `predicted_class`, `confidence`, `probabilities`, `status` and `error` — plus a `summary` with `total`, `ok` and `error` counts and a `by_predicted_class` breakdown. The page renders these as a results table with a summary by class. A file that cannot be read becomes an error row for that file only; it does not fail the rest of the batch.
+
+> **Learning only, not a diagnosis:** batch results are for research and educational purposes only and are not intended for clinical diagnosis, medical advice, or treatment decisions.
+
+---
+
 ## Medical disclaimer
 
 This software is for **research and educational purposes only**. It is **not** intended for clinical diagnosis, medical advice, or treatment decisions. Always consult a qualified healthcare professional. COVID-19 must be confirmed with RT-PCR or equivalent tests.
