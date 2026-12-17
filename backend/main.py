@@ -186,7 +186,7 @@ def batch_page():
     return FileResponse(FRONTEND_DIR / "batch.html")
 
 
-def _predict_image_bytes(contents: bytes):
+def _predict_image_bytes(_filename: str, contents: bytes):
     """Run one image through the loaded model for batch checks.
 
     Mirrors the classification core of POST /predict (same TRANSFORM,
@@ -200,11 +200,11 @@ def _predict_image_bytes(contents: bytes):
     with torch.no_grad():
         probs = torch.softmax(MODEL(tensor), dim=1)[0]
     confidence, pred_idx = torch.max(probs, 0)
-    return (
-        CLASSES[int(pred_idx.item())],
-        round(float(confidence) * 100, 2),
-        {CLASSES[i]: round(float(probs[i]) * 100, 2) for i in range(len(CLASSES))},
-    )
+    return {
+        "predicted_class": CLASSES[int(pred_idx.item())],
+        "confidence": round(float(confidence) * 100, 2),
+        "probabilities": {CLASSES[i]: round(float(probs[i]) * 100, 2) for i in range(len(CLASSES))},
+    }
 
 
 @app.post("/predict/batch")
