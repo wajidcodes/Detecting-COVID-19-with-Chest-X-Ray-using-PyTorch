@@ -21,6 +21,13 @@ sys.path.insert(0, str(ROOT))
 from src.dataset import CLASSES
 from src.gradcam import GradCAM, image_to_b64_png, overlay_cam_on_image, zone_scores
 from src.model import get_resnet18
+from backend.batch_check import (
+    DISCLAIMER as BATCH_DISCLAIMER,
+    BatchItem,
+    batch_results_to_dicts,
+    run_batch_check,
+    summarize_batch_results,
+)
 
 app = FastAPI(
     title="PulmoScan AI",
@@ -172,4 +179,52 @@ async def predict_image(file: UploadFile = File(...)):
             "test_accuracy": METRICS.get("test_accuracy"),
             "test_macro_f1": METRICS.get("test_macro_f1"),
         },
+    }
+
+@app.get("/batch.html")
+def batch_page():
+    return FileResponse(FRONTEND_DIR / "batch.html")
+
+
+def _predict_image_bytes(contents: bytes):
+    """Run one image through the loaded model for batch checks.
+
+    Mirrors the classification core of POST /predict (same TRANSFORM,
+    MODEL, DEVICE and CLASSES, confidence and probabilities as
+    percentages) without the Grad-CAM extras, so the single-image
+    endpoint stays unchanged. Raises on unreadable images;
+    run_batch_check turns that into a per-file error row.
+    """
+    image = Image.open(io.BytesIO(contents)).convert("RGB")
+    tensor = TRANSFORM(image).unsqueeze(0).to(DEVICE)
+    with torch.no_grad():
+        probs = torch.softmax(MODEL(tensor), dim=1)[0]
+    confidence, pred_idx = torch.max(probs, 0)
+    return (
+        CLASSES[int(pred_idx.item())],
+        round(float(confidence) * 100, 2),
+        {CLASSES[i]: round(float(probs[i]) * 100, 2) for i in range(len(CLASSES))},
+    )
+
+
+@app.post("/predict/batch")
+async def predict_batch(files: list[UploadFile] = File(...)):
+    """Classify many uploaded X-rays in one request (field name: files).
+
+    Each file is checked independently through backend/batch_check.py,
+    so one unreadable file becomes an error row instead of failing
+    the whole batch. The JSON shape matches frontend/batch.html:
+    a results list plus a summary by predicted class.
+    """
+    if not MODEL_LOADED:
+        raise HTTPException(status_code=503, detail="Trained weights are not loaded.")
+    items = [
+        BatchItem(filename=upload.filename or "unnamed", content=await upload.read())
+        for upload in files
+    ]
+    results = run_batch_check(items, _predict_image_bytes)
+    return {
+        "results": batch_results_to_dicts(results),
+        "summary": summarize_batch_results(results),
+        "disclaimer": BATCH_DISCLAIMER,
     }
