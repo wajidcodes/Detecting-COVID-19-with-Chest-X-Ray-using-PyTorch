@@ -12,20 +12,25 @@ a mapping with the same keys as the ``/predict`` response:
 ``predicted_class``, ``confidence`` (a percentage), and optionally
 ``probabilities`` (class name to percentage).
 
-Wiring this module to an endpoint is a later step. This is an
+POST /predict/batch in backend/main.py wires this module to the
+loaded model. This is an
 educational project, not a medical diagnostic tool.
 """
 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
-# Same class names and order as backend/main.py, src/model.py, and
-# src/dataset.py. Note the space in "Viral Pneumonia".
+# CLASSES is defined in src/dataset.py and imported by backend/main.py;
+# this copy keeps the same names and order without importing that module.
+# Note the space in "Viral Pneumonia".
 CLASSES = ['COVID', 'Lung_Opacity', 'Normal', 'Viral Pneumonia']
 
 STATUS_OK = 'ok'
 STATUS_ERROR = 'error'
-DISCLAIMER = 'This is an educational project, not a medical diagnostic tool.'
+DISCLAIMER = (
+    'Research screening aid only. Grad-CAM zones are 2D attention mapped onto '
+    'a 3D lung illustration, not CT segmentation or a clinical diagnosis.'
+)
 
 # A predictor for one image: (filename, raw file bytes) -> result mapping
 # with the predicted_class / confidence / probabilities keys above.
