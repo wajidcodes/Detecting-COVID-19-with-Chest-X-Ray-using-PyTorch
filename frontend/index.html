@@ -510,7 +510,8 @@
       <p style="font-size:.76rem;color:var(--muted);margin-bottom:.9rem;">
         Grad-CAM (Selvaraju et al., ICCV 2017) visualizes <em>which regions</em> the model focused on. Red = highest diagnostic attention. The same scores drive the zone highlighting on the chest anatomy above.
       </p>
-      <div class="heatmap-grid">
+      <div id="heatmap-compare" class="hidden" style="margin-bottom:.9rem;"></div>
+                                                                              <div class="heatmap-grid">
         <div class="heatmap-item"><img id="overlay-img" src="" alt="Overlay"/><div class="cap">Original + Grad-CAM Overlay</div></div>
         <div class="heatmap-item"><img id="heatmap-img" src="" alt="Heatmap"/><div class="cap">Raw Attention Heatmap</div></div>
       </div>
@@ -548,6 +549,7 @@
   <p style="margin-top:.3rem;">Author: <a href="https://github.com/wajidcodes" target="_blank">Wajid Ali</a> &nbsp;·&nbsp; <a href="https://www.linkedin.com/in/wajid-ali-developer/" target="_blank">LinkedIn</a></p>
 </footer>
 
+<script src="heatmap-compare.js"></script>
 <script>
 const API = '';
 
@@ -710,6 +712,7 @@ const CLASS_COLORS = {
   'Lung_Opacity': 'var(--opacity-c)', 'Viral Pneumonia': 'var(--viral)',
 };
 
+let heatmapCompare = null;
 function showResults(data) {
   const predClass = data.predicted_class;
   document.getElementById('pred-class').textContent = predClass.replace('_',' ');
@@ -739,6 +742,33 @@ function showResults(data) {
     document.getElementById('overlay-img').src = 'data:image/png;base64,' + data.overlay_png;
     document.getElementById('heatmap-img').src  = 'data:image/png;base64,' + data.heatmap_png;
     document.getElementById('heatmap-card').style.display = '';
+    try {
+      const compareEl = document.getElementById('heatmap-compare');
+      if (!window.PulmoScanHeatmapCompare || !compareEl || !previewImg.src) {
+        throw new Error('Heatmap comparison unavailable');
+      }
+      const overlaySrc = 'data:image/png;base64,' + data.overlay_png;
+      if (heatmapCompare) {
+        heatmapCompare.setOriginal(previewImg.src);
+        heatmapCompare.setOverlay(overlaySrc);
+      } else {
+        heatmapCompare = window.PulmoScanHeatmapCompare.create(compareEl, {
+          originalSrc: previewImg.src,
+          overlaySrc: overlaySrc
+        });
+      }
+      compareEl.classList.remove('hidden');
+    } catch (err) {
+      if (heatmapCompare) {
+        try { heatmapCompare.destroy(); } catch (e) { /* ignore */ }
+        heatmapCompare = null;
+      }
+      const compareEl = document.getElementById('heatmap-compare');
+      if (compareEl) {
+        compareEl.innerHTML = '';
+        compareEl.classList.add('hidden');
+      }
+    }
   }
 
   if (data.zones) applyZoneHighlights(data.zones);
