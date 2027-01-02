@@ -236,6 +236,18 @@ The response contains a `results` list — one row per file with `filename`, `pr
 
 ---
 
+## Grad-CAM comparison slider
+
+After a prediction, the Grad-CAM card shows a comparison slider for the original X-ray and the Grad-CAM overlay. Drag the divider, or use the keyboard-accessible range control, to compare the two views.
+
+The raw heatmap and the side-by-side view remain below the slider. If the comparison script fails to load, the side-by-side view still shows as a fallback.
+
+The slider is implemented in `frontend/heatmap-compare.js` and wired into `frontend/index.html`. It uses the existing `overlay_png` from the prediction response, so the backend, model, and prediction flow are unchanged.
+
+This comparison is for learning and explainability only, not diagnosis, and it does not establish Grad-CAM localization accuracy.
+
+---
+
 ## Medical disclaimer
 
 This software is for **research and educational purposes only**. It is **not** intended for clinical diagnosis, medical advice, or treatment decisions. Always consult a qualified healthcare professional. COVID-19 must be confirmed with RT-PCR or equivalent tests.
